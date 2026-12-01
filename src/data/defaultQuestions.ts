@@ -175,7 +175,7 @@ export const INITIAL_QUESTIONS: Question[] = [
     ],
     correctAnswer: 'A',
     explanation:
-      'Wilangan 2026 kasurat antuk angka Bali: 2 (kalih), 0 (windu/nol), 2 (kalih), lan 6 (nenem). Sesuratan sané pinih patut inggih punika opsi A.',
+      'Wilangan 2026 kasurat antuk angka Bali tur kaapit antuk carik siki ring arep miwah ungkurnyané: 2 (kalih), 0 (windu/nol), 2 (kalih), lan 6 (nenem). Sesuratan sané pinih patut inggih punika opsi A.',
   },
   {
     id: 9,

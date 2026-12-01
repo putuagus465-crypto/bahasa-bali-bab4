@@ -248,9 +248,45 @@ export function downloadStudentResultPDF(result: ExamResult): void {
 }
 
 /**
+ * Helper untuk memuat gambar (termasuk Aksara Bali) menjadi data URL PNG beserta rasio aspek
+ */
+function loadImageForPDF(
+  url: string
+): Promise<{ dataUrl: string; width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        resolve({
+          dataUrl: canvas.toDataURL('image/png'),
+          width: canvas.width,
+          height: canvas.height,
+        });
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+/**
  * 2. Download Naskah Soal Ujian (PDF)
  */
-export function downloadExamQuestionsPDF(questions: Question[]): void {
+export async function downloadExamQuestionsPDF(questions: Question[]): Promise<void> {
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -260,6 +296,22 @@ export function downloadExamQuestionsPDF(questions: Question[]): void {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   let y = 16;
+
+  // Preload seluruh gambar soal & opsi (Aksara Bali / ilustrasi)
+  const imageCache = new Map<string, { dataUrl: string; width: number; height: number } | null>();
+  const urlsToLoad = new Set<string>();
+  questions.forEach((q) => {
+    if (q.imageUrl) urlsToLoad.add(q.imageUrl);
+    q.options?.forEach((opt) => {
+      if (opt.imageUrl) urlsToLoad.add(opt.imageUrl);
+    });
+  });
+  await Promise.all(
+    Array.from(urlsToLoad).map(async (url) => {
+      const loaded = await loadImageForPDF(url);
+      imageCache.set(url, loaded);
+    })
+  );
 
   const checkPageBreak = (neededHeight: number) => {
     if (y + neededHeight > pageHeight - 16) {
@@ -371,27 +423,61 @@ export function downloadExamQuestionsPDF(questions: Question[]): void {
     }
 
     const displayNum = q.type === 'pg' ? ++romawi1Num : ++romawi2Num;
-    checkPageBreak(24);
+    const stemImg = q.imageUrl ? imageCache.get(q.imageUrl) : null;
+    checkPageBreak(stemImg ? 38 : 24);
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
     const textLines = doc.splitTextToSize(`${displayNum}. ${q.text}`, pageWidth - 32);
-    checkPageBreak(textLines.length * 4.5 + 15);
+    checkPageBreak(textLines.length * 4.5 + (stemImg ? 20 : 12));
     doc.text(textLines, 16, y);
     y += textLines.length * 4.5 + 1.5;
+
+    // Gambar pada stem soal (mis. Aksara Bali soal 9 & 10)
+    if (stemImg) {
+      const targetH = q.imageStyle === 'script' ? 14 : 34;
+      const targetW = Math.min(pageWidth - 45, (stemImg.width / stemImg.height) * targetH);
+      checkPageBreak(targetH + 4);
+      doc.addImage(stemImg.dataUrl, 'PNG', 21, y, targetW, targetH);
+      y += targetH + 3;
+    }
 
     // Opsi Jawaban
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     if (q.options && q.options.length > 0) {
-      q.options.forEach((opt) => {
-        checkPageBreak(8);
-        const optLines = doc.splitTextToSize(`${opt.id}. ${opt.text}`, pageWidth - 38);
-        doc.text(optLines, 21, y);
-        y += optLines.length * 4.2 + 0.8;
-      });
-      y += 2.5;
+      const hasImageOptions = q.options.some((o) => Boolean(o.imageUrl));
+      if (hasImageOptions) {
+        // Tata letak 2 kolom untuk opsi bergambar (Aksara Bali soal 8)
+        for (let i = 0; i < q.options.length; i += 2) {
+          const rowH = 15;
+          checkPageBreak(rowH + 3);
+          const pair = [q.options[i], q.options[i + 1]].filter(Boolean);
+          pair.forEach((opt, colIdx) => {
+            const baseX = colIdx === 0 ? 21 : 108;
+            doc.text(`${opt.id}.`, baseX, y + 6.5);
+            const optImg = opt.imageUrl ? imageCache.get(opt.imageUrl) : null;
+            if (optImg) {
+              const imgH = 12;
+              const imgW = Math.min(60, (optImg.width / optImg.height) * imgH);
+              doc.addImage(optImg.dataUrl, 'PNG', baseX + 6, y, imgW, imgH);
+            } else {
+              doc.text(opt.text, baseX + 6, y + 6.5);
+            }
+          });
+          y += rowH + 2;
+        }
+        y += 2;
+      } else {
+        q.options.forEach((opt) => {
+          checkPageBreak(8);
+          const optLines = doc.splitTextToSize(`${opt.id}. ${opt.text}`, pageWidth - 38);
+          doc.text(optLines, 21, y);
+          y += optLines.length * 4.2 + 0.8;
+        });
+        y += 2.5;
+      }
     }
 
     // Pernyataan Kategori (Benar / Salah)

@@ -15,7 +15,7 @@ import { Stage3Result } from './components/Stage3Result';
 import { Stage4TeacherPanel } from './components/Stage4TeacherPanel';
 import { TeacherAuthModal } from './components/TeacherAuthModal';
 
-const STORAGE_QUESTIONS_KEY = 'sd3_bahasa_bali_v1';
+const STORAGE_QUESTIONS_KEY = 'sd3_bahasa_bali_v2';
 const STORAGE_ALLOW_REVIEW_KEY = 'sd3_loloan_timur_allow_review';
 const STORAGE_STRICT_SECURITY_KEY = 'sd3_strict_exam_mode';
 
@@ -26,14 +26,14 @@ function hydrateQuestionVisuals(savedQuestions: Question[]): Question[] {
     if (!def) return q;
     const hydratedOptions = q.options?.map((opt) => {
       const defOpt = def.options?.find((d) => d.id === opt.id);
-      return defOpt?.imageUrl && !opt.imageUrl
+      return defOpt?.imageUrl
         ? { ...opt, imageUrl: defOpt.imageUrl }
         : opt;
     });
     return {
       ...q,
       options: hydratedOptions ?? q.options,
-      imageUrl: q.imageUrl ?? def.imageUrl,
+      imageUrl: def.imageUrl ?? q.imageUrl,
       imageAlt: q.imageAlt ?? def.imageAlt,
       imageCaption: q.imageCaption ?? def.imageCaption,
       imageStyle: q.imageStyle ?? def.imageStyle,
@@ -110,7 +110,7 @@ export default function App() {
     });
   };
 
-  // Reset soal ke 30 butir standar Pilihan Ganda Matematika (Rasio)
+  // Reset soal ke 10 butir standar Pilihan Ganda Bahasa Bali (sesuai PDF resmi)
   const handleResetDefaultQuestions = () => {
     setQuestions(INITIAL_QUESTIONS);
     try {
